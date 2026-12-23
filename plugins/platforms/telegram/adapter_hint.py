@@ -10,7 +10,12 @@ PLATFORM_HINT = (
     "You can send files natively: write MEDIA:/absolute/path/to/file in your response. "
     "Images (.png, .jpg, .webp) send as photos, videos (.mp4) play inline; image URLs via ![alt](url) send as "
     "photos. Audio: add [[audio_as_voice]] on its own line to send ANY audio file as a native voice bubble "
-    "(non-Opus transcodes automatically); without it, .mp3/.m4a arrive as audio files, other formats as documents."
+    "(non-Opus transcodes automatically); without it, .mp3/.m4a arrive as audio files, other formats as documents. "
+    "Buttons: a <tg-button-row> block on its own line, or a single button inside text or a table cell. "
+    '<tg-button type="callback_data" data="Restart web" style="primary">Restart</tg-button> sends `data` (max 60 '
+    'bytes, 30 Cyrillic letters) back to you as the user\'s message; type="url" url="https://..." opens a link; '
+    'type="copy_text" text="..." copies. Styles: primary, success, danger. Offer them for optional next steps after '
+    "a finished answer."
 )
 
 # Appended only when the session's toolset has ``clarify`` (cron and clarify-disabled profiles do not).
