@@ -314,6 +314,7 @@ from plugins.platforms.telegram.telegram_markdown import (
     degrade_unrenderable_links, escape_rich_currency_dollars, normalize_rich_latex, to_markdown_v2)
 from plugins.platforms.telegram.rich_markdown import (
     RICH_EMAIL_TOKEN_RE, escape_literal_hash_prefixes, rich_normalize_linebreaks)
+from plugins.platforms.telegram.rich_buttons import buttons_to_labels, handle_agent_tap, has_buttons, is_agent_tap, mark_taps
 from plugins.platforms.telegram.rich_parts import edit_rich_parts, resume_rich_parts, send_rich_parts
 
 
@@ -1211,7 +1212,7 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
             return True
         if re.search(r"(?m)^<details\b|^</details>|^<summary\b|^</summary>", content):
             return True
-        return "$$" in content
+        return "$$" in content or has_buttons(content)
 
     def _rich_delivery_enabled(self) -> bool:
         """Whether rich delivery is allowed (``rich_messages`` opt-in)."""
@@ -1271,7 +1272,7 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
         """``InputRichMessage`` from RAW markdown — never ``format_message(content)``, whose MarkdownV2
         escaping destroys table pipes. Currency ``$`` is escaped so two amounts never pair as inline math."""
         payload: dict[str, Any] = {"markdown": degrade_unrenderable_links(
-            escape_rich_currency_dollars(rich_normalize_linebreaks(escape_literal_hash_prefixes(normalize_rich_latex(content)))))}
+            escape_rich_currency_dollars(rich_normalize_linebreaks(escape_literal_hash_prefixes(normalize_rich_latex(mark_taps(content))))))}
         if skip_entity_detection or RICH_EMAIL_TOKEN_RE.search(content):
             payload["skip_entity_detection"] = True
         return payload
@@ -4328,6 +4329,10 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
         query = self._dm_prompt_index.track(query, self._bot)
         data = query.data or ""
         cb = self._callback_ctx(query)
+        if is_agent_tap(query):
+            if await self._callback_authorized(query, cb, _unauthorized()):
+                await handle_agent_tap(self, update, query)
+            return
         # Model picker / generic choice picker (/reasoning, /fast) need a chat id.
         for prefixes, handler, states in (
             (("mp:", "mpg:", "mpv:", "mm:", "mc:", "mb", "mx", "mg:"), self._handle_model_picker_callback, "_model_picker_state"),
@@ -5187,7 +5192,7 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
 
     def format_message(self, content: str) -> str:
         """Convert standard markdown to Telegram MarkdownV2 (``telegram_markdown.to_markdown_v2``)."""
-        return to_markdown_v2(content)
+        return to_markdown_v2(buttons_to_labels(content))
 
 
     # ── Group mention gating ──────────────────────────────────────────────
@@ -6544,7 +6549,8 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
 # is needed. ──────────────────────────────────────────────────────────────────────────
 def _build_adapter(config):
     """Construct TelegramAdapter and apply the notification mode."""
-    adapter = TelegramAdapter(config)
+    from plugins.platforms.telegram.guest_messages import GuestTelegramAdapter
+    adapter = GuestTelegramAdapter(config)
     try:
         adapter._notifications_mode = resolve_notifications_mode()
     except Exception:

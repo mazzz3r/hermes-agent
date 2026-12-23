@@ -385,6 +385,14 @@ COPY --link --chmod=a+rX,go-w . .
 # The shared assembler binds the prepared environment and frontend products.
 RUN /opt/hermes/.venv/bin/python -m docker.build_agent
 
+# Runtime cannot populate __pycache__ in the immutable install tree. Bake the
+# bytecode so each CLI invocation does not recompile the application on ARM.
+RUN /opt/hermes/.venv/bin/python -m compileall -q -l /opt/hermes && \
+    /opt/hermes/.venv/bin/python -m compileall -q \
+        agent tools hermes_cli gateway tui_gateway cron acp_adapter plugins providers \
+        hermes_platform pm persistence session_rules hermes_agent utils browser \
+        speech approval bots terminal_backends
+
 # Wire the exec shim and install-method stamp.  Files under /opt/hermes are
 # already root-owned (COPY, dep assembly, npm install all run as root) and
 # read-only for the hermes user (go-w from the --chmod above).
